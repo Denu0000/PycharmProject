@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <title>Pantry API – Ruokakaappi</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #f8f9fa; color: #212529; }
+        h1, h2 { margin-bottom: 0.5rem; }
+        form { display: grid; grid-template-columns: 2fr 1fr 1fr 1.5fr auto; gap: 0.5rem; background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        input, button { padding: 0.5rem; border: 1px solid #ced4da; border-radius: 4px; font-size: 0.95rem; }
+        button { background: #198754; color: white; border: none; cursor: pointer; font-weight: 600; }
+        button:hover { background: #157347; }
+        .delete-btn { background: #dc3545; padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+        .delete-btn:hover { background: #bb2d3b; }
+        ul { list-style: none; padding: 0; }
+        li { background: #fff; margin-bottom: 0.5rem; padding: 0.75rem 1rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+        .expiring li { border-left: 4px solid #fd7e14; background: #fff9f2; }
+    </style>
+</head>
+<body>
+    <h1>Ruokakaappi</h1>
+
+    <form id="add-form">
+        <input type="text" id="name" placeholder="Tuote (esim. Mustapavut)" required>
+        <input type="number" id="quantity" step="0.1" min="0.1" placeholder="Määrä" required>
+        <input type="text" id="unit" placeholder="Yksikkö (kpl, kg)" required>
+        <input type="date" id="expiry_date" required>
+        <button type="submit">Lisää</button>
+    </form>
+
+    <h2>Pian vanhenevat (3 pv)</h2>
+    <ul id="expiring-list" class="expiring"></ul>
+
+    <h2>Kaikki tuotteet</h2>
+    <ul id="all-list"></ul>
+
+    <script>
+        async function loadItems() {
+            // 1. Haetaan tuotteet sinun FastAPI-reiteistäsi
+            const allRes = await fetch("/items");
+            const allItems = await allRes.json();
+
+            const expRes = await fetch("/items/expiring");
+            const expItems = await expRes.json();
+
+            // 2. Piirretään listat ruudulle
+            renderList("expiring-list", expItems, false);
+            renderList("all-list", allItems, true);
+        }
+
+        function renderList(elementId, items, showDelete) {
+            const ul = document.getElementById(elementId);
+            ul.innerHTML = "";
+            for (const item of items) {
+                const li = document.createElement("li");
+                li.textContent = `${item.name} — ${item.quantity} ${item.unit} (parasta ennen: ${item.expiry_date})`;
+                if (showDelete) {
+                    const btn = document.createElement("button");
+                    btn.textContent = "Poista";
+                    btn.className = "delete-btn";
+                    btn.onclick = () => deleteItem(item.id);
+                    li.appendChild(btn);
+                }
+                ul.appendChild(li);
+            }
+        }
+
+        // Lomakkeen lähetys -> POST /items
+        document.getElementById("add-form").onsubmit = async (e) => {
+            e.preventDefault(); // Estää sivun uudelleenlatauksen
+            const payload = {
+                name: document.getElementById("name").value,
+                quantity: parseFloat(document.getElementById("quantity").value),
+                unit: document.getElementById("unit").value,
+                expiry_date: document.getElementById("expiry_date").value
+            };
+            await fetch("/items", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            e.target.reset();
+            loadItems(); // Päivitetään listat
+        };
+
+        // Poistonappi -> DELETE /items/{id}
+        async function deleteItem(id) {
+            await fetch(`/items/${id}`, { method: "DELETE" });
+            loadItems();
+        }
+
+        // Ladataan tuotteet heti kun sivu avataan
+        loadItems();
+    </script>
+</body>
+</html>
